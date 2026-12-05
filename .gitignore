@@ -8,3 +8,8 @@ playwright-report/
 .env*
 !.env.example
 .vercel/
+
+# Local prompt and event materials
+/AGENTS.md
+/KYC-Pause-Prompts.md
+/PromptWars Bengaluru Problem Statement Reveal.pdf
