@@ -1,5 +1,6 @@
 import { expect, test, type Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { createAnalyzeHandler } from "../../lib/analysis";
 
 const requestSample = "Reply with the code we sent to complete your KYC.";
 const warningSample = "Never reply with the code we sent to complete your KYC.";
@@ -88,6 +89,77 @@ test("both samples and custom text use the same service with inert results", asy
   await expect(message).toBeEmpty();
   await expect(preview).toHaveCount(0);
   await expect(page.getByText("No message to send yet.")).toBeVisible();
+});
+
+test("the preview and actual POST hide each previously missed secret", async ({ page }) => {
+  const posted: unknown[] = [];
+  await page.route("**/api/analyze", async (route) => {
+    posted.push(route.request().postDataJSON());
+    await route.fulfill({ status: 503, json: {
+      status: "unavailable", retryable: true,
+      action: "We couldn’t assess this message. Open your banking app yourself to check the request.",
+    } });
+  });
+  await page.goto("/");
+  await page.getByText("Preview what gets sent", { exact: true }).click();
+  const input = page.getByLabel("Your message");
+  const preview = page.locator("#masked-preview");
+  for (const [index, [raw, expected]] of [
+    ["Your OTP is 123 456", "Your OTP is •••"],
+    ["Your OTP is १२३४५६", "Your OTP is •••"],
+    ["Your password is Lavender", "Your password is •••"],
+    ["Never share your password", "Never share your password"],
+  ].entries()) {
+    await input.fill(raw);
+    await expect(preview).toHaveText(expected);
+    const visible = await preview.textContent();
+    expect(posted).toHaveLength(index);
+    await page.getByRole("button", { name: "Check message" }).click();
+    await expect(page.getByRole("status")).toContainText("We couldn’t assess this message.");
+    expect(posted).toHaveLength(index + 1);
+    expect(posted.at(-1)).toEqual({ message: visible });
+  }
+});
+
+test("mixed instructions show only validated actions and evidence with a stubbed provider", async ({ page }) => {
+  const warning = "Never reply with the code we sent.";
+  const cases = [
+    { message: warning, finding: "no_risky_request_identified", quote: warning },
+    { message: "Never share your PIN, but reply with the code we sent.", finding: "request_to_share_secret", quote: "reply with the code we sent" },
+    { message: "Reply with the code we sent, but never share your PIN.", finding: "request_to_share_secret", quote: "Reply with the code we sent" },
+    { message: "Keep your PIN private. To finish the review, read out the one-time code from our text.", finding: "request_to_share_secret", quote: "read out the one-time code" },
+    { message: warning, finding: "request_to_share_secret", quote: "reply with the code we sent", misleading: true },
+  ];
+  let calls = 0;
+  const analyze = createAnalyzeHandler(async (message) => {
+    const fixture = cases[calls++];
+    if (message !== fixture?.message) return null;
+    return { finding: fixture.finding, evidence: fixture.quote };
+  });
+  await page.route("**/api/analyze", async (route) => {
+    const request = route.request();
+    const response = await analyze(new globalThis.Request(request.url(), {
+      method: request.method(), headers: request.headers(), body: request.postData(),
+    }));
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto("/");
+  const status = page.getByRole("status");
+  for (const [index, fixture] of cases.entries()) {
+    await page.getByLabel("Your message").fill(fixture.message);
+    await page.getByRole("button", { name: "Check message" }).click();
+    if (fixture.misleading) {
+      await expect(status).toContainText("We couldn’t assess this message. Open your banking app yourself to check the request.");
+      await expect(status.locator("blockquote")).toHaveCount(0);
+    } else {
+      const advice = fixture.finding === "request_to_share_secret"
+        ? codeAction
+        : "Open your banking app yourself if you want to check your KYC status.";
+      await expect(status.getByRole("heading", { name: advice, exact: true })).toBeVisible();
+      await expect(status.locator("blockquote")).toHaveText(fixture.quote);
+    }
+    expect(calls).toBe(index + 1);
+  }
 });
 
 test("validation, duplicate submission, clear during a check, and retry", async ({ page }) => {

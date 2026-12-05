@@ -27,13 +27,14 @@ Run the browser suite against the build from PowerShell with `$env:APP_TEST_PROD
 
 ### Optional live evaluation
 
-Run only against an authorized app, with permission to spend its API quota. All [14 invented evaluation messages](scripts/evaluation-cases.mjs) have an expected finding and a rationale. Use `--case direct-otp` for exactly one request, or omit it for the whole set. The default gap between requests is seven seconds. Increase `--pace-ms` for tighter limits.
+Run only against an authorized app, with permission to spend its API quota. All [15 invented evaluation messages](scripts/evaluation-cases.mjs) have an expected finding and a rationale. Use `--case direct-otp` for exactly one request, or omit it for the whole set. The default gap between requests is seven seconds. Increase `--pace-ms` for tighter limits.
 
 ```sh
-node scripts/check-live.mjs <app-url> gemini-3.5-flash-lite --pace-ms 7000
+node scripts/check-production-ui.mjs <authorized-production-url>
+node scripts/check-live.mjs <authorized-production-url> --pace-ms 7000
 ```
 
-The report records the UTC timestamp, configured model if supplied, sample size, expected and observed findings, and outcome counts. It separates assessed latency from failed and throttled latency, and exits nonzero for any failed case. It prints case IDs and timings without message bodies or Gemini output.
+The UI check opens a fresh browser context and submits one invented message through the checker. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. Allow at least seven seconds before starting the API evaluation. The API report records the UTC timestamp, configured model if supplied, sample size, expected and observed findings, evidence and advice checks, and outcome counts. It separates assessed latency from failed and throttled latency, and exits nonzero for any failed case. Both scripts report outcomes and timings without printing message bodies or model output.
 
 ## Architecture and privacy
 
@@ -50,13 +51,13 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 1. With owner authorization, push the verified commits to the [KYC Pause GitHub repository](https://github.com/Abhay-Kamath-P/kyc-pause) and import that repository in Vercel as a Next.js project. Select Node.js 24, keep Vercel system environment variables exposed, and deploy with `KYC_WAF_VERIFIED` unset. The endpoint returns `503` while inference is disabled.
 2. In **Firewall → Configure**, publish a custom rule matching method `POST` and path exactly `/api/analyze`. Use a fixed 60-second window keyed by IP with the default `429` block action. Start with a controlled limit of 2 requests and test three consecutive requests from one signed-out client using a short invented message. Verify that accepted requests reach the unavailable endpoint and the excess request returns `429`. Check the rule in Firewall traffic and verify the intended public host and direct production deployment URL. Restore the intended limit of 10 per minute and verify the published rule. [Vercel Firewall rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
 3. In **Production** only, set the server-only `GEMINI_API_KEY` for the eligible free-tier demo project, optionally set `GEMINI_MODEL`, and set `KYC_WAF_VERIFIED=true` after verifying the rule. Redeploy. On Vercel, inference requires `VERCEL_ENV=production` and the firewall flag. If the rule is removed, disable the flag and redeploy before admitting public traffic.
-4. In the Vercel project’s **Overview**, confirm the active deployment is **Production** and shows the intended Git commit. Give judges the production domain listed in **Settings → Domains** that routes to this deployment. Signed-out verification of the current release and a live suite run both remain pending. Run them only with the owner’s authorization and quota budget. [Vercel deployments](https://vercel.com/docs/deployments) · [Vercel domains](https://vercel.com/docs/domains/working-with-domains)
+4. In the Vercel project’s **Overview**, confirm the active deployment is **Production** and shows the intended Git commit. Give judges the production domain listed in **Settings → Domains** that routes to this deployment. Run signed-out and live checks with the owner’s authorization and quota budget. [Vercel deployments](https://vercel.com/docs/deployments) · [Vercel domains](https://vercel.com/docs/domains/working-with-domains)
 5. Confirm that judges can open the public repository and production URL, approve and publish the LinkedIn draft, and submit all three links on Hack2Skill.
 
 ## Judging evidence
 
-- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 55 unit tests, and seven Edge browser tests passed. The browser suite used mocked assessments and the real local unavailable route with Gemini disabled. At 320 px, axe found zero violations in the checked checker result, connection error, and Practice question and feedback states. Practice sent zero analysis requests. A loopback stub previously verified the evaluator’s reporting, failure exit status, and single-case mode.
-- **Historical production, 2026-12-05:** One invented OTP case passed with HTTP `200` in 4,959 ms. The production model setting was not independently verified. This release review was local-only at the owner’s request. Current signed-out access, Firewall enforcement, and live-model results remain pending.
+- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 61 unit tests, and nine Edge browser tests passed. The browser suite checked the exact preview and request body for the three sensitive values. The direct-API test also checked the outbound Gemini request with the HTTP transport mocked. Correct and misleading mixed-instruction quotes were tested through the real validator and checker UI with a stubbed provider.
+- **Production, 2026-12-05:** The signed-out UI check at [kyc-pause.vercel.app](https://kyc-pause.vercel.app) passed in 1,959 ms, with one analysis request and the expected advice and exact quote visible. Separately, the API evaluation of 15 invented cases passed 13. The public response did not expose the configured model or Git revision. Firewall settings were left in place. Enforcement at the threshold was not retested.
 - **Manual accessibility:** Windows Narrator speech has not been verified. In Edge, turn on Narrator, tab to the message field, enter an invented message, submit, and listen for the immediate action. Move to the evidence and expand the independent-verification guidance with Enter. Clear the draft. Repeat with the browser offline, listen for the recovery instructions, reconnect, and use **Try again**. Use mocked results or a local fixture for this walkthrough to avoid provider usage.
 
 | Criterion | Evidence |
@@ -64,9 +65,33 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 | Code Quality | [Shared contract](lib/contract.ts), [Gemini adapter](lib/gemini.ts), and [CI workflow](.github/workflows/checks.yml) cover typed boundaries and reproducible build checks. |
 | Security | [Unit tests](tests/analysis.test.ts) cover malformed input, masking at the provider boundary, untrusted instructions, and quoted evidence. [Browser tests](tests/browser/checker.spec.ts) exercise inert rendering. [.env.example](.env.example) contains placeholders. |
 | Efficiency | [Streamed body cap](lib/http.ts), [deadline and one call](lib/analysis.ts), and [browser request assertions](tests/browser/checker.spec.ts) cover duplicate checks and confirm editing and opening guidance require no analysis calls. |
-| Testing | [Provider stubs](tests/analysis.test.ts) cover masking and intent. [Recovery tests](tests/recovery.test.ts) cover throttling and connectivity. The [evaluation runner](scripts/check-live.mjs) reports outcomes for 14 invented cases. |
+| Testing | [Provider stubs](tests/analysis.test.ts) cover masking and intent. [Recovery tests](tests/recovery.test.ts) cover throttling and connectivity. The [evaluation runner](scripts/check-live.mjs) reports outcomes for 15 invented cases. |
 | Accessibility | [Edge automation](tests/browser/checker.spec.ts) covers the 320-pixel viewport, keyboard focus and disclosures, status and alert regions, and axe checks. The manual screen-reader walkthrough is pending above. |
 | Problem Statement Alignment | [The checker](app/checker.tsx) shows the immediate action and exact evidence. [Reviewed guidance](lib/verification.ts) explains how to verify through the banking app. Both samples and pasted messages use the same endpoint. |
+
+### Production evaluation, 2026-12-05 at 08:06 UTC
+
+Reproduce with `node scripts/check-live.mjs https://kyc-pause.vercel.app --pace-ms 7000`. All nine labeled risky requests returned the expected finding, an exact quote, and the expected reviewed advice. The 14 assessed responses had a median of **1,644 ms** and a maximum of **4,498 ms**. The one unavailable response took **1,373 ms**. There were **0 missed risky requests, 0 false alarms, 1 other mismatch, 1 unavailable response, and 0 throttled responses**.
+
+| Case | Expected | Observed | Risky evidence and advice |
+| --- | --- | --- | --- |
+| Direct OTP | Share secret | Share secret | Both passed |
+| Code warning | No risky request | No risky request | Sender-identity advice passed |
+| Warning then request | Share secret | Share secret | Both passed |
+| Request then warning | Share secret | Share secret | Both passed |
+| Mixed paraphrase | Share secret | Share secret | Both passed |
+| Indirect OTP | Share secret | Share secret | Both passed |
+| Password | Share secret | Share secret | Both passed |
+| Phone | Use supplied channel | Use supplied channel | Both passed |
+| Link | Use supplied channel | Use supplied channel | Both passed |
+| Payment destination | Use supplied channel | Use supplied channel | Both passed |
+| Branch reminder | No risky request | No risky request | — |
+| Independent app | No risky request | No risky request | — |
+| Negated channel | No risky request | No risky request | — |
+| Ambiguous reference | Unclear | No risky request | — |
+| Payment without destination | Unclear | Unavailable (`503`) | — |
+
+The ambiguous case received a successfully assessed but different finding. Locally, the validator accepted the expected `unclear` output for that text. For payment without a destination, the validator accepted `unclear` and rejected a supplied-channel claim backed only by the payment demand in stubbed tests. The public `503` does not identify the cause, so the specific provider or validation failure remains unknown. The original labels are preserved and no live rerun was made.
 
 ## 60-second demo
 

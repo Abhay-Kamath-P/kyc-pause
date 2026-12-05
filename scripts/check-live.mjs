@@ -11,7 +11,7 @@ const { positionals: [baseUrl, model, ...extra], values } = parseArgs({
   },
 });
 const pace = Number(values["pace-ms"]);
-const cases = values.case ? evaluationCases.filter(({ id }) => id === values.case) : evaluationCases;
+const cases = values.case === undefined ? evaluationCases : evaluationCases.filter(({ id }) => id === values.case);
 if (!baseUrl || extra.length || !/^\d+$/.test(values["pace-ms"]) || !Number.isSafeInteger(pace) || pace > 2147483647 || !cases.length) {
   console.error("Usage: node scripts/check-live.mjs <app-url> [configured-model] [--pace-ms 7000] [--case <case-id>]");
   process.exit(1);
@@ -65,6 +65,8 @@ for (const [index, testCase] of cases.entries()) {
   const { status, result, ms, message } = await check(testCase);
   const expected = testCase.expected;
   const observed = status === 200 && result?.status === "assessed" && knownFindings.has(result.finding) ? result.finding : null;
+  let evidenceValid = null;
+  let adviceMatches = null;
   let outcome;
   if (!observed) {
     outcome = status === 429 ? "throttled" : "unavailable";
@@ -72,17 +74,18 @@ for (const [index, testCase] of cases.entries()) {
   } else {
     assessedTimes.push(ms);
     const quote = typeof result.evidence === "string" && result.evidence.length > 0 ? result.evidence : null;
-    const evidenceValid = result.evidence === null ? !risky.has(observed) : Boolean(quote && message.includes(quote));
-    const matchesExpectations = evidenceValid
-      && (!testCase.quote || quote?.includes(testCase.quote))
-      && (!testCase.action || (typeof result.action === "string" && result.action.startsWith(testCase.action)))
-      && (!testCase.explanation || (typeof result.explanation === "string" && result.explanation.includes(testCase.explanation)));
+    evidenceValid = (result.evidence === null ? !risky.has(observed) : Boolean(quote && message.includes(quote)))
+      && (!testCase.quote || Boolean(quote?.includes(testCase.quote)));
+    if (testCase.action || testCase.explanation) {
+      adviceMatches = (!testCase.action || (typeof result.action === "string" && result.action.startsWith(testCase.action)))
+        && (!testCase.explanation || (typeof result.explanation === "string" && result.explanation.includes(testCase.explanation)));
+    }
     if (risky.has(expected) && !risky.has(observed)) outcome = "missedRisky";
     else if (!risky.has(expected) && risky.has(observed)) outcome = "falseAlarms";
-    else outcome = expected === observed && matchesExpectations ? "passed" : "otherMismatches";
+    else outcome = expected === observed && evidenceValid && adviceMatches !== false ? "passed" : "otherMismatches";
   }
   counts[outcome]++;
-  console.log(JSON.stringify({ case: testCase.id, expected, observed, outcome, http: status ?? null, ms }));
+  console.log(JSON.stringify({ case: testCase.id, expected, observed, evidenceValid, adviceMatches, outcome, http: status ?? null, ms }));
 }
 
 console.log(JSON.stringify({ ...counts, assessedLatency: summarizeLatency(assessedTimes), failedOrThrottledLatency: summarizeLatency(failedTimes) }));
