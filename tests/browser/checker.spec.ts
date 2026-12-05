@@ -73,3 +73,32 @@ test("validation, duplicate submission, clear during a check, and retry", async 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => calls).toBe(3);
 });
+
+test("keyboard-only flow reaches the real route and announces the unavailable result", async ({ page }) => {
+  await page.goto("/");
+  const message = page.getByRole("textbox", { name: "Your message" });
+  await page.keyboard.press("Tab");
+  await expect(message).toBeFocused();
+  expect(await message.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "OTP request" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue(/Reply with the code/);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Check message" })).toBeFocused();
+  const result = page.waitForResponse((response) => response.url().endsWith("/api/analyze"));
+  await page.keyboard.press("Enter");
+  const response = await result;
+  expect(response.status()).toBe(503);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+  const announcement = page.getByRole("status");
+  await expect(announcement).toHaveAttribute("aria-live", "polite");
+  await expect(announcement).toContainText("We couldn’t assess this message. Open your banking app yourself to check the request.");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  await page.reload();
+  await expect(message).toBeEmpty();
+  await expect(announcement).toBeEmpty();
+});
