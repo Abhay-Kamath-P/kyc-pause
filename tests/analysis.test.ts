@@ -20,6 +20,7 @@ afterEach(() => {
 describe("analysis handler with deterministic provider responses", () => {
   it.each([
     ["Reply with the code we sent", "request_to_share_secret", "Reply with the code we sent", "Keep the code private."],
+    ["Please include the code from our last text in your confirmation.", "request_to_share_secret", "include the code from our last text in your confirmation", "Keep the code private."],
     ["Never reply with the code we sent", "no_risky_request_identified", "Never reply with the code we sent", "Open your banking app"],
     ["Never share your PIN, but reply with the code we sent", "request_to_share_secret", "reply with the code we sent", "Keep the code private."],
     ["Reply with your OTP, but never share your PIN.", "request_to_share_secret", "Reply with your OTP", "Keep the code private."],

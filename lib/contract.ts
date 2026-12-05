@@ -52,8 +52,3 @@ export const unavailable = {
   action: "We couldn’t assess this message. Open your banking app yourself to check the request.",
   retryable: true,
 } as const;
-
-export const rateLimited = {
-  status: "rate_limited",
-  error: "Too many checks. Wait a minute, then try again.",
-} as const;

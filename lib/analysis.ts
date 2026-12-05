@@ -11,7 +11,7 @@ export const modelResultSchema = z.strictObject({
 type Provider = (masked: string, signal: AbortSignal) => Promise<unknown>;
 
 const secret = /\b(?:o[ .-]?t[ .-]?p|one[ -]time (?:password|code|passcode|pin)|(?:verification |security |pass|access )?codes?|passcode|password|pin|cvv|card (?:details|number)|banking details|account (?:details|number)|identity (?:details|number)|aadhaar|pan|credentials)\b/i;
-const send = /\b(?:reply|send|forward|share|give|enter|submit|provide|return|text|read out|type|key in|tell|confirm|reveal|disclose|pass (?:it|on|along)|respond|upload|supply|hand over|let (?:us|me) know)\b/i;
+const send = /\b(?:reply|send|forward|share|give|enter|submit|provide|return|text|read out|type|key in|tell|confirm|reveal|disclose|include|pass (?:it|on|along)|respond|upload|supply|hand over|let (?:us|me) know)\b/i;
 const channel = /\b(?:link|url|number|phone|wallet|payment address|upi id|whatsapp|site|page|account|address|agent|code)\b|\[(?:url|…)\]/i;
 const direct = /\b(?:open|go to|go through|visit|click|tap|use|call|phone|contact|dial|message|text|reach|whatsapp|pay|transfer|send|scan|reply|follow|navigate)\b/i;
 const negative = /\b(?:never|do not|don't|don’t|must not|should not|shouldn't|avoid|refrain from|not to|no need to|won't ask|will not ask|without)\b/i;

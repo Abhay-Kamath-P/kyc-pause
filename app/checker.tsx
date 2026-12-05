@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { MAX_MESSAGE, rateLimited, responseSchema, unavailable, validateMessage, type AnalysisResponse } from "../lib/contract";
+import { MAX_MESSAGE, responseSchema, unavailable, validateMessage, type AnalysisResponse } from "../lib/contract";
 import { maskMessage } from "../lib/mask";
+import { connectionFailure, rateLimitFailure, type ConnectionFailure } from "../lib/recovery";
+import { verificationAdvice, verificationSteps } from "../lib/verification";
 
 const samples = [
   ["Asks for the code", "Reply with the code we sent to complete your KYC."],
@@ -16,10 +18,14 @@ const labels = {
   unclear: "Request is unclear",
 } as const;
 
+function isOffline() {
+  return navigator.onLine === false;
+}
+
 export function Checker() {
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<AnalysisResponse | null>(null);
+  const [result, setResult] = useState<AnalysisResponse | ConnectionFailure | null>(null);
   const active = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const maskedMessage = maskMessage(message);
@@ -43,6 +49,10 @@ export function Checker() {
       input.current?.focus();
       return;
     }
+    if (isOffline()) {
+      setResult(connectionFailure(true));
+      return;
+    }
 
     const controller = new AbortController();
     active.current = controller;
@@ -56,12 +66,12 @@ export function Checker() {
         signal: controller.signal,
         cache: "no-store",
       });
-      const parsed = response.status === 429
-        ? rateLimited
-        : responseSchema.parse(await response.json());
-      if (active.current === controller) setResult(parsed);
+      const outcome = response.status === 429
+        ? rateLimitFailure(response.headers.get("Retry-After"))
+        : await response.json().then((body: unknown) => responseSchema.parse(body)).catch(() => unavailable);
+      if (active.current === controller) setResult(outcome);
     } catch {
-      if (active.current === controller) setResult(unavailable);
+      if (active.current === controller) setResult(connectionFailure(isOffline()));
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -70,8 +80,9 @@ export function Checker() {
     }
   }
 
-  const error = result?.status === "invalid" || result?.status === "rate_limited" ? result.error : null;
-  const retry = result?.status === "unavailable" || result?.status === "rate_limited";
+  const retryError = result?.status === "rate_limited" || result?.status === "connection_error";
+  const error = result?.status === "invalid" || retryError ? result.error : null;
+  const retry = result?.status === "unavailable" || retryError;
 
   return (
     <section className="checker" aria-label="Message checker">
@@ -127,12 +138,27 @@ export function Checker() {
         )}
         {result?.status === "unavailable" && <p className="result">{result.action}</p>}
       </div>
-      <div role="alert">{error && <p className="result error" id="error-message">{error}</p>}</div>
+      {result?.status === "assessed" && (
+        <details className="disclosure guidance">
+          <summary>How do I check this myself?</summary>
+          <ol>
+            {verificationSteps[result.finding].map((step) => <li key={step}>{step}</li>)}
+          </ol>
+        </details>
+      )}
+      <div role="alert">
+        {error && (
+          <div className="result error" id="error-message">
+            <p>{error}</p>
+            {retryError && <p>{verificationAdvice}</p>}
+          </div>
+        )}
+      </div>
       <p id="privacy" className="privacy">
         Google Gemini receives the masked text. Masking can miss personal details. Remove names and other sensitive or confidential
         information before checking. On the free tier, Google may use submitted text and responses to improve its services.
       </p>
-      <details className="preview">
+      <details className="disclosure preview">
         <summary>Preview what gets sent</summary>
         {maskedMessage ? <pre className="preview-text" id="masked-preview">{maskedMessage}</pre> : <p className="preview-empty">No message to send yet.</p>}
       </details>

@@ -50,6 +50,16 @@ test("both samples and custom text use the same service with inert results", asy
   await page.getByRole("button", { name: "Check message" }).click();
   await expect(page.getByRole("status")).toContainText("Keep the code private.");
   await expect(page.locator("blockquote")).toHaveText("Reply with the code we sent");
+  const help = page.getByText("How do I check this myself?", { exact: true });
+  const helpStep = page.getByText("Keep the code, PIN, or other private information to yourself.");
+  await expect(helpStep).toBeHidden();
+  await help.focus();
+  await page.keyboard.press("Enter");
+  await expect(helpStep).toBeVisible();
+  await expect(page.getByRole("heading", { name: codeAction })).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(helpStep).toBeHidden();
+  expect(submitted).toEqual([requestSample]);
   await page.getByRole("button", { name: "Warns against sharing the code" }).click();
   await expect(message).toHaveValue(warningSample);
   expect(await preview.textContent()).toBe(warningSample);
@@ -57,6 +67,7 @@ test("both samples and custom text use the same service with inert results", asy
   await expect(page.getByRole("status")).toContainText("No risky request identified");
   await expect(page.getByRole("status")).toContainText("identity is unverified");
   await message.fill(customMessage);
+  expect(submitted).toEqual([requestSample, warningSample]);
   const previewText = await preview.textContent();
   expect(previewText).toBe(maskedCustomMessage);
   await page.getByRole("button", { name: "Check message" }).click();
@@ -107,7 +118,8 @@ test("validation, duplicate submission, clear during a check, and retry", async 
   await expect(page.getByRole("status")).toBeEmpty();
   await page.getByLabel("Your message").fill("Call the number supplied.");
   await check.click();
-  await expect(alert).toContainText("Wait a minute");
+  await expect(alert).toContainText("Wait a little");
+  await expect(alert).toContainText("Open your banking app yourself");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => calls).toBe(3);
 });
@@ -135,8 +147,71 @@ test("keyboard-only flow reaches the real route and announces the unavailable re
   const announcement = page.getByRole("status");
   await expect(announcement).toHaveAttribute("aria-live", "polite");
   await expect(announcement).toContainText("We couldn’t assess this message. Open your banking app yourself to check the request.");
+  await expect(message).toHaveValue(requestSample);
   await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
   await page.reload();
   await expect(message).toBeEmpty();
   await expect(announcement).toBeEmpty();
+});
+
+test("offline and undiagnosed connection failures preserve the draft for manual retry", async ({ page, context }) => {
+  let calls = 0;
+  await page.route("**/api/analyze", async (route) => {
+    calls++;
+    if (calls === 1) return route.abort("failed");
+    await route.fulfill({ json: {
+      status: "assessed", finding: "request_to_share_secret", action: codeAction,
+      explanation: "The message asks for a code.", evidence: "Reply with the code we sent",
+    } });
+  });
+  await page.goto("/");
+  const input = page.getByLabel("Your message");
+  const alert = page.getByRole("region", { name: "Message checker" }).getByRole("alert");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await input.fill(requestSample);
+  expect(calls).toBe(0);
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Check message" }).click();
+  await expect(alert).toContainText("You’re offline. Reconnect");
+  await expect(alert).toContainText("Open your banking app yourself");
+  await expect(input).toHaveValue(requestSample);
+  expect(calls).toBe(0);
+  await context.setOffline(false);
+  expect(calls).toBe(0);
+  await retry.click();
+  await expect(alert).toContainText("The check couldn’t connect.");
+  await expect(alert).toContainText("Open your banking app yourself");
+  await expect(input).toHaveValue(requestSample);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(calls).toBe(1);
+  await retry.click();
+  await expect(page.getByRole("status")).toContainText(codeAction);
+  expect(calls).toBe(2);
+});
+
+test("a host Retry-After is announced and editing cancels an older check", async ({ page }) => {
+  let calls = 0;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/analyze", async (route) => {
+    calls++;
+    if (calls === 2) await hold;
+    await route.fulfill({ status: 429, headers: { "Retry-After": "30" }, body: "<html>Rate limited</html>" }).catch(() => {});
+  });
+  await page.goto("/");
+  const input = page.getByLabel("Your message");
+  const alert = page.getByRole("region", { name: "Message checker" }).getByRole("alert");
+  await input.fill(requestSample);
+  await page.getByRole("button", { name: "Check message" }).click();
+  await expect(alert).toContainText("Wait about 30 seconds");
+  await expect(alert).toContainText("Open your banking app yourself");
+  await expect(input).toHaveValue(requestSample);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => calls).toBe(2);
+  await input.fill(warningSample);
+  release();
+  await expect(alert).toBeEmpty();
+  await expect(page.getByRole("status")).toBeEmpty();
+  await expect(input).toHaveValue(warningSample);
+  expect(calls).toBe(2);
 });
