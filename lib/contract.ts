@@ -11,6 +11,7 @@ export const findings = [
 
 export const findingSchema = z.enum(findings);
 export type Finding = z.infer<typeof findingSchema>;
+export const positiveFindings = [findings[0], findings[1]] as const;
 
 export function validateMessage(message: string) {
   if (!message.trim()) return "Paste a message or choose an example to check.";
@@ -37,7 +38,12 @@ export const responseSchema = z.discriminatedUnion("status", [
   unavailableSchema,
   z.strictObject({ status: z.literal("invalid"), error: z.string() }),
   z.strictObject({ status: z.literal("rate_limited"), error: z.string() }),
-]);
+]).refine(
+  (result) => result.status !== "assessed" ||
+    (result.finding !== positiveFindings[0] && result.finding !== positiveFindings[1]) ||
+    result.evidence !== null,
+  { message: "Positive findings require evidence.", path: ["evidence"] },
+);
 
 export type AnalysisResponse = z.infer<typeof responseSchema>;
 

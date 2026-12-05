@@ -19,6 +19,7 @@ describe("message validation and masking", () => {
     expect(masked).not.toMatch(/123|98450|example|ABCDE|user@/);
     expect(maskMessage(masked)).toBe(masked);
     expect(maskMessage("Reply with the code we sent")).toBe("Reply with the code we sent");
+    expect(maskMessage("OTP: Never reply with your code.")).toBe("OTP: Never reply with your code.");
   });
 
   it("never expands a message at the character limit", () => {

@@ -1,8 +1,5 @@
-import { unavailable } from "../../../lib/contract";
-import { json, readMessage } from "../../../lib/http";
+import { createAnalyzeHandler } from "../../../lib/analysis";
+import { assessWithGemini } from "../../../lib/gemini";
 
-export async function POST(request: Request) {
-  const message = await readMessage(request);
-  if (message instanceof Response) return message;
-  return json(unavailable, 503);
-}
+export const maxDuration = 12;
+export const POST = createAnalyzeHandler(assessWithGemini);
