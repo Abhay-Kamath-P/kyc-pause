@@ -1,8 +1,22 @@
 # KYC Pause
 
-KYC Pause helps someone who gets a bank or KYC message on SMS or WhatsApp decide what to do before sharing information or money. Paste the message or pick an example, run the check, read one immediate action, inspect the quoted wording, and clear the draft. An ordinary reminder still leaves the sender’s identity unverified.
+[Try the demo](https://kyc-pause.vercel.app)
 
-**Check a message** is the default page. The **Practice** tab offers three fictional messages with reviewed feedback about mixed instructions, supplied contacts, and routine reminders. Practice runs in page memory and uses no Gemini or analysis requests. Its scenarios are separate from the live evaluation set.
+**Fraud Shield: Fighting AI-Powered Scams** · **Approach stage**
+
+A bank impersonator sends a KYC message over SMS or WhatsApp and threatens to block the recipient’s account. KYC Pause helps someone under that pressure decide what to do before sharing a code, using a contact supplied in the message, or sending money.
+
+KYC Pause masks likely sensitive values and asks Gemini what action the sender requests. It checks that quoted evidence appears verbatim in the masked message and supports the finding, then selects reviewed guidance. If the wording is unclear or analysis is unavailable, it advises opening your usual banking app independently to check the request.
+
+**Assumptions and limits.** The checker accepts pasted English text. The sender’s identity remains unverified, and masking can miss personal details. Remove those details before submitting. **Practice** uses three fictional scenarios with reviewed feedback and makes zero AI requests.
+
+## Try it in 30 seconds
+
+1. Select **Asks for the code**, then **Check message**. The sample says “Reply with the code we sent to complete your KYC.”
+2. Select **Warns against sharing the code**, then **Check message**. The sample says “Never reply with the code we sent to complete your KYC.”
+3. Compare the immediate advice and the wording shown as evidence. The first message asks for a private code. The second warns you to keep it private, and the sender’s identity remains unverified.
+
+[See the recorded 13/15 production evaluation](#production-evaluation-2026-12-05-at-0806-utc)
 
 ## Run locally
 
@@ -63,7 +77,7 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 ## Judging evidence
 
 - **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 79 unit tests, and nine Edge browser tests passed. The browser suite checked the exact preview and request body for grouped digits and passwords, including passwords with punctuation or quotes. The direct-API test also checked the outbound Gemini request with the HTTP transport mocked. Correct and misleading mixed-instruction quotes were tested through the real validator and checker UI with a stubbed provider.
-- **Production, 2026-12-05:** The signed-out UI check at [kyc-pause.vercel.app](https://kyc-pause.vercel.app) passed in 1,959 ms, with one analysis request and the expected advice and exact quote visible. Separately, the API evaluation of 15 invented cases passed 13. The public response did not expose the configured model or Git revision. Firewall settings were left in place. Enforcement at the threshold was not retested.
+- **Production, 2026-12-05:** The signed-out UI check at [kyc-pause.vercel.app](https://kyc-pause.vercel.app) passed in 1,959 ms, with one analysis request and the expected advice and exact quote visible. Separately, the API evaluation passed 13 of 15 invented cases. The public response did not expose the configured model or Git revision. Firewall settings were left in place. Enforcement at the threshold was not retested.
 - **Manual accessibility:** Pending. The local Edge fixture and a checklist appear below. Automated browser tests establish focus and live-region behavior in the DOM.
 
 | Criterion | Evidence |
@@ -103,6 +117,7 @@ The ambiguous case received a successfully assessed but different finding. Phras
 
 - **Revised local build, 2026-12-05:** Reproduced leading-punctuation and slash-suffix leaks with invented password values, along with a valid punctuation-free contrast quote rejected as `503`. Regression tests check whole-value masking in the preview, outgoing browser body, and stubbed Gemini body, including quotes and idempotence. The validator now accepts the affirmative clause after a contrast and preserves negation across `or`. Diagnostics were verified with a stubbed transport. The evaluator ran all 15 original, two paired, and six held-out cases against a loopback fixture to verify set selection and reporting.
 - **Production rerun:** Pending by request to preserve quota. Zero live requests were made in this pass. The original 13/15 report above remains the measured production result. The revised deployment and configured model were not inspected.
+- **Signed-out page check, 2026-12-05 at 08:38 UTC:** A fresh Edge session loaded the production checker with HTTP `200` and found both sample buttons in 2,042 ms. No analysis requests were made. GitHub reports a successful Vercel deployment for the reviewed app commit `0eda84f`. The production domain’s exact commit and new model outcomes remain unverified.
 - **Paired and held-out evaluation:** Live results pending. The paired set expects one secret request and one warning. The held-out set expects one secret request, one supplied channel, two routine or negated messages, and two unclear messages. Both sets are outside the inference prompt.
 
 ### Windows Narrator checklist
@@ -132,5 +147,5 @@ Turn on Narrator with **Windows + Ctrl + Enter**. Use **Tab** or **Shift + Tab**
 
 I built **KYC Pause** for PromptWars Bengaluru. It helps people who receive a bank or KYC message on SMS or WhatsApp pause before sharing information or money. Paste the message to get one immediate action and see the wording behind it. Try the two code-sharing examples to see how one word changes the advice.
 
-- Demo: [add verified Vercel URL]
+- Demo: [KYC Pause](https://kyc-pause.vercel.app)
 - Source: https://github.com/Abhay-Kamath-P/kyc-pause
