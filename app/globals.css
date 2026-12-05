@@ -31,6 +31,19 @@ button:disabled { cursor: wait; opacity: .78; }
   gap: .23rem;
 }
 .brand-mark i { width: .22rem; height: .8rem; border-radius: 1rem; background: #f4f7ef; }
+.page-tabs { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin-top: 1rem; border-bottom: 1px solid var(--line); }
+.page-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .45rem .65rem;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 650;
+}
+.page-tabs a:hover { background: #e4efe4; }
+.page-tabs a[aria-current="page"] { border-bottom-color: var(--green); color: var(--green); font-weight: 750; }
 .intro { margin: 2.6rem 0 1.65rem; }
 h1 {
   font: 500 clamp(3rem, 9vw, 5.4rem)/.96 Georgia, serif;
@@ -95,6 +108,19 @@ blockquote { border-left: 3px solid #829a8c; padding-left: .75rem; margin: .35re
   overflow-wrap: anywhere;
 }
 .preview-empty { margin: 0; color: var(--muted); }
+.practice-progress { margin: 0 0 .65rem; color: var(--muted); font-size: .85rem; font-weight: 700; }
+.practice-message { margin: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .7rem; background: #f9fbf7; }
+.practice-card h2 { margin: 1rem 0 .6rem; font-size: 1.2rem; line-height: 1.3; }
+.practice-choices { display: grid; gap: .5rem; }
+.practice-choice { text-align: start; }
+.practice-choice[aria-disabled="true"] { cursor: default; }
+.practice-choice[aria-disabled="true"]:not([data-selected="true"]):hover { background: white; }
+.practice-choice[data-selected="true"] { border-color: var(--green); background: #edf4eb; box-shadow: inset 3px 0 var(--green); }
+.practice-feedback h3 { margin: 0 0 .5rem; font-size: 1.1rem; line-height: 1.3; }
+.practice-feedback p + p { margin-top: .45rem; }
+.practice-safest { display: block; }
+.practice-actions { margin-top: .8rem; }
+.practice-return { display: inline-flex; align-items: center; text-decoration: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 38rem) {
   .shell { padding-top: 2rem; }

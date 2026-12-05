@@ -30,6 +30,10 @@ test("both samples and custom text use the same service with inert results", asy
   await page.goto("/");
   const message = page.getByLabel("Your message");
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Check a message" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Practice" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(message).toBeFocused();
   await page.getByRole("button", { name: "Asks for the code" }).click();
   await expect(message).toBeFocused();
@@ -73,7 +77,7 @@ test("both samples and custom text use the same service with inert results", asy
   await page.getByRole("button", { name: "Check message" }).click();
   await expect.poll(() => submitted).toEqual([requestSample, warningSample, previewText]);
   await expect(page.locator("blockquote")).toHaveText("<img src=x>");
-  await expect(page.locator("a, img")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Message checker" }).locator("a, img")).toHaveCount(0);
   await message.fill(mixedMessage);
   await page.getByRole("button", { name: "Check message" }).click();
   await expect(page.getByRole("status")).toContainText(codeAction);
@@ -127,6 +131,10 @@ test("validation, duplicate submission, clear during a check, and retry", async 
 test("keyboard-only flow reaches the real route and announces the unavailable result", async ({ page }) => {
   await page.goto("/");
   const message = page.getByRole("textbox", { name: "Your message" });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Check a message" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Practice" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(message).toBeFocused();
   expect(await message.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");

@@ -2,6 +2,8 @@
 
 KYC Pause helps someone who gets a bank or KYC message on SMS or WhatsApp decide what to do before sharing information or money. Paste the message or pick an example, run the check, read one immediate action, inspect the quoted wording, and clear the draft. An ordinary reminder still leaves the sender’s identity unverified.
 
+**Check a message** is the default page. The **Practice** tab offers three fictional messages with reviewed feedback about mixed instructions, supplied contacts, and routine reminders. Practice runs in page memory and uses no Gemini or analysis requests. Its scenarios are separate from the live evaluation set.
+
 ## Run locally
 
 Use Node.js 24 and npm, matching CI and Vercel. On Windows PowerShell, use `npm.cmd` if script execution blocks `npm.ps1`.
@@ -53,7 +55,7 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 
 ## Judging evidence
 
-- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 51 unit tests, and five Edge browser tests passed. The browser suite used mocked assessments and the real local unavailable route with Gemini disabled. Axe found zero violations in the checked result and connection-error states. A loopback stub verified the evaluator’s reporting, failure exit status, and single-case mode.
+- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 55 unit tests, and seven Edge browser tests passed. The browser suite used mocked assessments and the real local unavailable route with Gemini disabled. At 320 px, axe found zero violations in the checked checker result, connection error, and Practice question and feedback states. Practice sent zero analysis requests. A loopback stub previously verified the evaluator’s reporting, failure exit status, and single-case mode.
 - **Historical production, 2026-12-05:** One invented OTP case passed with HTTP `200` in 4,959 ms. The production model setting was not independently verified. This release review was local-only at the owner’s request. Current signed-out access, Firewall enforcement, and live-model results remain pending.
 - **Manual accessibility:** Windows Narrator speech has not been verified. In Edge, turn on Narrator, tab to the message field, enter an invented message, submit, and listen for the immediate action. Move to the evidence and expand the independent-verification guidance with Enter. Clear the draft. Repeat with the browser offline, listen for the recovery instructions, reconnect, and use **Try again**. Use mocked results or a local fixture for this walkthrough to avoid provider usage.
 
@@ -72,6 +74,7 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 - **10–30 seconds:** Select **Asks for the code**, check it, and show the action and the quoted request.
 - **30–45 seconds:** Select **Warns against sharing the code**. Show how “Never” changes the finding and why the sender’s identity is still unverified.
 - **45–60 seconds:** Open **How do I check this myself?**, show the steps for verifying through the banking app, then clear the draft.
+- **Optional:** Open **Practice**, choose an answer for the mixed-instruction scenario, and show the feedback and exact wording.
 
 ## LinkedIn draft
 
