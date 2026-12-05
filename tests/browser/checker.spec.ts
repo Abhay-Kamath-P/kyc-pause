@@ -108,6 +108,9 @@ test("the preview and actual POST hide each previously missed secret", async ({ 
     ["Your OTP is 123 456", "Your OTP is •••"],
     ["Your OTP is १२३४५६", "Your OTP is •••"],
     ["Your password is Lavender", "Your password is •••"],
+    ["Your password is !Lavender", "Your password is [private]"],
+    ["Your password is Lime/Orchid", "Your password is [private]"],
+    ['Your password is "!Lavender / Orchid". Keep it private.', 'Your password is "[private]". Keep it private.'],
     ["Never share your password", "Never share your password"],
   ].entries()) {
     await input.fill(raw);
@@ -118,16 +121,22 @@ test("the preview and actual POST hide each previously missed secret", async ({ 
     await expect(page.getByRole("status")).toContainText("We couldn’t assess this message.");
     expect(posted).toHaveLength(index + 1);
     expect(posted.at(-1)).toEqual({ message: visible });
+    expect(visible).not.toMatch(/Lavender|Lime|Orchid/);
+    expect(JSON.stringify(posted.at(-1))).not.toMatch(/Lavender|Lime|Orchid/);
   }
 });
 
 test("mixed instructions show only validated actions and evidence with a stubbed provider", async ({ page }) => {
   const warning = "Never reply with the code we sent.";
+  const orWarning = "Never share your PIN or reply with the code we sent.";
   const cases = [
     { message: warning, finding: "no_risky_request_identified", quote: warning },
     { message: "Never share your PIN, but reply with the code we sent.", finding: "request_to_share_secret", quote: "reply with the code we sent" },
+    { message: "Never share your PIN but reply with the code we sent.", finding: "request_to_share_secret", quote: "reply with the code we sent" },
+    { message: orWarning, finding: "no_risky_request_identified", quote: orWarning },
     { message: "Reply with the code we sent, but never share your PIN.", finding: "request_to_share_secret", quote: "Reply with the code we sent" },
-    { message: "Keep your PIN private. To finish the review, read out the one-time code from our text.", finding: "request_to_share_secret", quote: "read out the one-time code" },
+    { message: "Do not disclose your PIN yet text us the temporary access code from your notifications.", finding: "request_to_share_secret", quote: "text us the temporary access code" },
+    { message: orWarning, finding: "request_to_share_secret", quote: "reply with the code we sent", misleading: true },
     { message: warning, finding: "request_to_share_secret", quote: "reply with the code we sent", misleading: true },
   ];
   let calls = 0;

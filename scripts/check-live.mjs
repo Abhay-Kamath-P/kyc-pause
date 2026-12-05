@@ -2,18 +2,23 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { maskMessage } from "../lib/mask.ts";
 import { evaluationCases } from "./evaluation-cases.mjs";
+import { heldOutCases, pairedCases } from "./follow-up-cases.mjs";
 
 const { positionals: [baseUrl, model, ...extra], values } = parseArgs({
   allowPositionals: true,
   options: {
     "pace-ms": { type: "string", default: "7000" },
     case: { type: "string" },
+    set: { type: "string", default: "original" },
+    revision: { type: "string" },
   },
 });
 const pace = Number(values["pace-ms"]);
-const cases = values.case === undefined ? evaluationCases : evaluationCases.filter(({ id }) => id === values.case);
+const sets = new Map([["original", evaluationCases], ["pairs", pairedCases], ["held-out", heldOutCases]]);
+const selected = sets.get(values.set) ?? [];
+const cases = values.case === undefined ? selected : selected.filter(({ id }) => id === values.case);
 if (!baseUrl || extra.length || !/^\d+$/.test(values["pace-ms"]) || !Number.isSafeInteger(pace) || pace > 2147483647 || !cases.length) {
-  console.error("Usage: node scripts/check-live.mjs <app-url> [configured-model] [--pace-ms 7000] [--case <case-id>]");
+  console.error("Usage: node scripts/check-live.mjs <app-url> [configured-model] [--set original|pairs|held-out] [--revision <verified-revision>] [--pace-ms 7000] [--case <case-id>]");
   process.exit(1);
 }
 
@@ -59,7 +64,10 @@ function summarizeLatency(times) {
   return { count: sorted.length, medianMs: (left + right) / 2, slowestMs: sorted.at(-1) };
 }
 
-console.log(JSON.stringify({ date: new Date().toISOString(), app: url.origin, configuredModel: model || "unknown", sampleSize: cases.length, paceMs: pace }));
+console.log(JSON.stringify({
+  date: new Date().toISOString(), app: url.origin, set: values.set, configuredModel: model || "unknown",
+  revision: values.revision ?? "unverified", sampleSize: cases.length, paceMs: pace,
+}));
 for (const [index, testCase] of cases.entries()) {
   if (index > 0 && pace > 0) await delay(pace);
   const { status, result, ms, message } = await check(testCase);

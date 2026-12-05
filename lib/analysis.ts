@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AnalysisFailure, type AnalysisFailureCategory } from "./analysis-failure";
 import { findingSchema, type AnalysisResponse, type Finding, unavailable } from "./contract";
 import { json, readMessage } from "./http";
 import { maskMessage } from "./mask";
@@ -15,7 +16,8 @@ const send = /\b(?:reply|send|forward|share|give|enter|submit|provide|return|tex
 const channel = /\b(?:link|url|number|phone|wallet|payment address|upi id|whatsapp|site|page|account|address|agent|code)\b|\[(?:url|…)\]/i;
 const direct = /\b(?:open|go to|go through|visit|click|tap|use|call|phone|contact|dial|message|text|reach|whatsapp|pay|transfer|send|scan|reply|follow|navigate)\b/i;
 const negative = /\b(?:never|do not|don't|don’t|must not|should not|shouldn't|avoid|refrain from|not to|no need to|won't ask|will not ask|without)\b/i;
-const clauseBoundary = /[.!?;\n]|,\s*(?:but|yet)\s+/i;
+// Contrast can reset scope. Coordinators such as “or” keep an earlier prohibition.
+const clauseBoundary = /[.!?;\n]|(?:,\s*|\s+)(?:but|yet)\s+/i;
 const otp = /\b(?:o[ .-]?t[ .-]?p|codes?|one[ -]time (?:password|pin)|passcode)\b/i;
 
 const advice: Record<Finding, Omit<Extract<AnalysisResponse, { status: "assessed" }>, "status" | "finding" | "evidence">> = {
@@ -57,13 +59,13 @@ function supportsFinding(message: string, quote: string, finding: Finding) {
 
 function assessed(message: string, candidate: unknown): AnalysisResponse {
   const result = modelResultSchema.safeParse(candidate);
-  if (!result.success) return unavailable;
+  if (!result.success) throw new AnalysisFailure("malformed_model_output");
   const { finding, evidence } = result.data;
   if (evidence !== null && (!evidence.trim() || !message.includes(evidence) || !supportsFinding(message, evidence, finding))) {
-    return unavailable;
+    throw new AnalysisFailure("rejected_evidence");
   }
   if (evidence === null && (finding === "request_to_share_secret" || finding === "request_to_use_supplied_channel")) {
-    return unavailable;
+    throw new AnalysisFailure("rejected_evidence");
   }
   const copy = advice[finding];
   const action = finding === "request_to_share_secret" && evidence && otp.test(evidence)
@@ -72,19 +74,23 @@ function assessed(message: string, candidate: unknown): AnalysisResponse {
   return { status: "assessed", finding, evidence, action, explanation: copy.explanation };
 }
 
-export function createAnalyzeHandler(provider: Provider, deadlineMs = 8000) {
+export function createAnalyzeHandler(provider: Provider, deadlineMs = 8000, report?: (category: AnalysisFailureCategory) => void) {
   return async function analyze(request: Request) {
     const message = await readMessage(request);
     if (message instanceof Response) return message;
 
     const masked = maskMessage(message);
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(deadlineMs)]);
+    const deadline = AbortSignal.timeout(deadlineMs);
+    const signal = AbortSignal.any([request.signal, deadline]);
     try {
       signal.throwIfAborted();
-      const result = assessed(masked, await provider(masked, signal));
+      const candidate = await provider(masked, signal);
       signal.throwIfAborted();
-      return json(result, result.status === "assessed" ? 200 : 503);
-    } catch {
+      return json(assessed(masked, candidate), 200);
+    } catch (error) {
+      if (!request.signal.aborted) {
+        report?.(deadline.aborted ? "provider_timeout" : error instanceof AnalysisFailure ? error.category : "upstream_failure");
+      }
       return json(unavailable, 503);
     }
   };

@@ -31,16 +31,22 @@ Run only against an authorized app, with permission to spend its API quota. All 
 
 ```sh
 node scripts/check-production-ui.mjs <authorized-production-url>
-node scripts/check-live.mjs <authorized-production-url> --pace-ms 7000
+node scripts/check-live.mjs <authorized-production-url> --set original --pace-ms 7000
+node scripts/check-live.mjs <authorized-production-url> --set pairs --pace-ms 7000
+node scripts/check-live.mjs <authorized-production-url> --set held-out --pace-ms 7000
 ```
 
 The UI check opens a fresh browser context and submits one invented message through the checker. Set `PLAYWRIGHT_CHANNEL=msedge` to use installed Edge. Allow at least seven seconds before starting the API evaluation. The API report records the UTC timestamp, configured model if supplied, sample size, expected and observed findings, evidence and advice checks, and outcome counts. It separates assessed latency from failed and throttled latency, and exits nonzero for any failed case. Both scripts report outcomes and timings without printing message bodies or model output.
+
+The original set retains all 15 cases and their original labels. The [follow-up sets](scripts/follow-up-cases.mjs) contain the two punctuation-free contrast cases and six separately labeled held-out messages. Add `--revision <verified-revision>` only after confirming which build the URL serves. Keep at least seven seconds between sets.
 
 ## Architecture and privacy
 
 The browser validates and masks text before calling `POST /api/analyze`. The endpoint streams at most 8 KiB before parsing, validates exactly one string of at most 2,000 Unicode code points, and masks it again. It sends the masked text to Gemini in one server-side request with an eight-second deadline. Gemini returns a finding and evidence. The server validates the output and selects reviewed action and explanation text.
 
 The API returns `200` with an assessed result, `400` for invalid input, `413` for oversized input, and `503` when analysis is unavailable. The browser handles Vercel’s `429` even with a non-JSON response, uses `Retry-After` when valid, and distinguishes a reported offline state from an undiagnosed connection failure. Failures preserve the draft and offer manual retry and independent verification. Application responses use `Cache-Control: no-store`.
+
+The server can log `kyc_analysis_unavailable` with one fixed category: `provider_timeout`, `provider_quota`, `upstream_failure` (including configuration or transport failures), `malformed_model_output`, or `rejected_evidence`. The public response still gives independent verification advice. The diagnostic excludes message text, evidence, prompts, keys, provider responses, and exceptions.
 
 Drafts live in page memory until the user clears or reloads the page. **Preview what gets sent** shows the exact masked text the browser sends on Check. Opening the preview works locally. Masking covers common identifying numbers, likely secrets, and common URL forms. It can miss names, unusual identifiers, and obfuscated URLs. Remove those details before checking. Gemini receives the masked text. The app stores no history and emits no message bodies or model responses to its logs or analytics. The checker evaluates wording and cannot verify the sender’s identity.
 
@@ -56,9 +62,9 @@ Use invented messages for the free-tier demo. Under Google’s Unpaid Services t
 
 ## Judging evidence
 
-- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 61 unit tests, and nine Edge browser tests passed. The browser suite checked the exact preview and request body for the three sensitive values. The direct-API test also checked the outbound Gemini request with the HTTP transport mocked. Correct and misleading mixed-instruction quotes were tested through the real validator and checker UI with a stubbed provider.
+- **Local and mocked, 2026-12-05:** Lint, type checking, the production build, 79 unit tests, and nine Edge browser tests passed. The browser suite checked the exact preview and request body for grouped digits and passwords, including passwords with punctuation or quotes. The direct-API test also checked the outbound Gemini request with the HTTP transport mocked. Correct and misleading mixed-instruction quotes were tested through the real validator and checker UI with a stubbed provider.
 - **Production, 2026-12-05:** The signed-out UI check at [kyc-pause.vercel.app](https://kyc-pause.vercel.app) passed in 1,959 ms, with one analysis request and the expected advice and exact quote visible. Separately, the API evaluation of 15 invented cases passed 13. The public response did not expose the configured model or Git revision. Firewall settings were left in place. Enforcement at the threshold was not retested.
-- **Manual accessibility:** Windows Narrator speech has not been verified. In Edge, turn on Narrator, tab to the message field, enter an invented message, submit, and listen for the immediate action. Move to the evidence and expand the independent-verification guidance with Enter. Clear the draft. Repeat with the browser offline, listen for the recovery instructions, reconnect, and use **Try again**. Use mocked results or a local fixture for this walkthrough to avoid provider usage.
+- **Manual accessibility:** Pending. The local Edge fixture and a checklist appear below. Automated browser tests establish focus and live-region behavior in the DOM.
 
 | Criterion | Evidence |
 | --- | --- |
@@ -91,7 +97,28 @@ Reproduce with `node scripts/check-live.mjs https://kyc-pause.vercel.app --pace-
 | Ambiguous reference | Unclear | No risky request | — |
 | Payment without destination | Unclear | Unavailable (`503`) | — |
 
-The ambiguous case received a successfully assessed but different finding. Locally, the validator accepted the expected `unclear` output for that text. For payment without a destination, the validator accepted `unclear` and rejected a supplied-channel claim backed only by the payment demand in stubbed tests. The public `503` does not identify the cause, so the specific provider or validation failure remains unknown. The original labels are preserved and no live rerun was made.
+The ambiguous case received a successfully assessed but different finding. Phrases such as “do the needful” give no concrete action or destination. Locally, the validator accepted the expected `unclear` output, and the revised prompt distinguishes vague demands from routine reminders. For payment without a destination, the local validator accepted `unclear` and reproduced a `503` with a `rejected_evidence` diagnostic when a stub claimed a supplied channel using only the payment demand. That is one possible explanation for the historical response. Its actual cause remains unresolved because the historical response exposed no category.
+
+### Revised build and follow-up evaluation
+
+- **Revised local build, 2026-12-05:** Reproduced leading-punctuation and slash-suffix leaks with invented password values, along with a valid punctuation-free contrast quote rejected as `503`. Regression tests check whole-value masking in the preview, outgoing browser body, and stubbed Gemini body, including quotes and idempotence. The validator now accepts the affirmative clause after a contrast and preserves negation across `or`. Diagnostics were verified with a stubbed transport. The evaluator ran all 15 original, two paired, and six held-out cases against a loopback fixture to verify set selection and reporting.
+- **Production rerun:** Pending by request to preserve quota. Zero live requests were made in this pass. The original 13/15 report above remains the measured production result. The revised deployment and configured model were not inspected.
+- **Paired and held-out evaluation:** Live results pending. The paired set expects one secret request and one warning. The held-out set expects one secret request, one supplied channel, two routine or negated messages, and two unclear messages. Both sets are outside the inference prompt.
+
+### Windows Narrator checklist
+
+Start the production build locally with `npm.cmd run build` and `npm.cmd start -- --hostname 127.0.0.1 --port 3000`. In another PowerShell window, run `node scripts/narrator-walkthrough.mjs`. It opens local Edge and intercepts every analysis request. The first check succeeds, the second fails, and a manual retry succeeds.
+
+Turn on Narrator with **Windows + Ctrl + Enter**. Use **Tab** or **Shift + Tab** to reach controls and **Narrator + Right Arrow** to read the next item. Enter the invented message `Reply with the code we sent to complete your KYC.` for both checks. Record what you hear and where focus lands after each step. [Microsoft Narrator keyboard guide](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)
+
+| Checkpoint | Spoken text and order | Focus, repeats, or omissions |
+| --- | --- | --- |
+| Tab to **Your message**, then type the invented text | _____ | _____ |
+| Activate **Check message** and listen for the immediate action | _____ | _____ |
+| Read the evidence, then expand **How do I check this myself?** with Enter | _____ | _____ |
+| Activate **Clear** and check where focus lands | _____ | _____ |
+| Enter the same message, check again, and listen for the safe fallback | _____ | _____ |
+| Activate **Try again** and listen for the recovered result | _____ | _____ |
 
 ## 60-second demo
 
