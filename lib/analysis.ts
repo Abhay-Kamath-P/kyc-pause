@@ -15,6 +15,7 @@ const send = /\b(?:reply|send|forward|share|give|enter|submit|provide|return|tex
 const channel = /\b(?:link|url|number|phone|wallet|payment address|upi id|whatsapp|site|page|account|address|agent|code)\b|\[(?:url|…)\]/i;
 const direct = /\b(?:open|go to|go through|visit|click|tap|use|call|phone|contact|dial|message|text|reach|whatsapp|pay|transfer|send|scan|reply|follow|navigate)\b/i;
 const negative = /\b(?:never|do not|don't|don’t|must not|should not|shouldn't|avoid|refrain from|not to|no need to|won't ask|will not ask|without)\b/i;
+const clauseBoundary = /[.!?;\n]|,\s*(?:but|yet)\s+/i;
 const otp = /\b(?:o[ .-]?t[ .-]?p|codes?|one[ -]time (?:password|pin)|passcode)\b/i;
 
 const advice: Record<Finding, Omit<Extract<AnalysisResponse, { status: "assessed" }>, "status" | "finding" | "evidence">> = {
@@ -47,7 +48,7 @@ function supportsFinding(message: string, quote: string, finding: Finding) {
   // into a positive finding. A separate affirmative occurrence can still count.
   let index = message.indexOf(quote);
   while (index !== -1) {
-    const prefix = message.slice(0, index).split(/[.!?;\n]/).at(-1) ?? "";
+    const prefix = message.slice(0, index).split(clauseBoundary).at(-1) ?? "";
     if (!negative.test(prefix)) return true;
     index = message.indexOf(quote, index + quote.length);
   }

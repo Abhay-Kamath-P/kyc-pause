@@ -1,40 +1,78 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+
+const requestSample = "Reply with the code we sent to complete your KYC.";
+const warningSample = "Never reply with the code we sent to complete your KYC.";
+const customMessage = "Forward OTP 123 456 to https://example.org/?id=5\n<img src=x>";
+const maskedCustomMessage = "Forward OTP ••• to [url]\n<img src=x>";
+const mixedMessage = "Never share your PIN, but reply with the code we sent";
+const codeAction = "Keep the code private. Open your banking app yourself to check your KYC status.";
 
 test("both samples and custom text use the same service with inert results", async ({ page }) => {
   const submitted: string[] = [];
+  const cases = new Map([
+    [requestSample, { finding: "request_to_share_secret", action: codeAction, evidence: "Reply with the code we sent" }],
+    [warningSample, { finding: "no_risky_request_identified", action: "Open your banking app yourself if you want to check your KYC status.", evidence: warningSample }],
+    [maskedCustomMessage, { finding: "unclear", action: "Pause and open your banking app yourself to check the request.", evidence: "<img src=x>" }],
+    [mixedMessage, { finding: "request_to_share_secret", action: codeAction, evidence: "reply with the code we sent" }],
+  ]);
   await page.route("**/api/analyze", async (route) => {
     const { message } = route.request().postDataJSON();
     submitted.push(message);
-    const risky = message.includes("Reply");
+    const fixture = cases.get(message);
+    if (!fixture) return route.fulfill({ status: 400, json: { status: "invalid", error: "Unexpected test input." } });
     await route.fulfill({ json: {
       status: "assessed",
-      finding: risky ? "request_to_share_secret" : "no_risky_request_identified",
-      action: risky ? "Keep the code private." : "Check in your banking app.",
+      ...fixture,
       explanation: "The sender’s identity is unverified.",
-      evidence: risky ? "Reply with the code we sent" : message.includes("<img") ? "<img src=x>" : null,
     } });
   });
   await page.goto("/");
   const message = page.getByLabel("Your message");
   await page.keyboard.press("Tab");
   await expect(message).toBeFocused();
-  await page.getByRole("button", { name: "OTP request" }).click();
+  await page.getByRole("button", { name: "Asks for the code" }).click();
   await expect(message).toBeFocused();
+  await expect(message).toHaveValue(requestSample);
+  const summary = page.getByText("Preview what gets sent", { exact: true });
+  const preview = page.locator("#masked-preview");
+  await expect(preview).toBeHidden();
+  await summary.focus();
+  const requests: string[] = [];
+  const observeRequest = (request: Request) => requests.push(request.url());
+  page.on("request", observeRequest);
+  await page.keyboard.press("Enter");
+  await expect(preview).toBeVisible();
+  expect(await preview.textContent()).toBe(requestSample);
+  page.off("request", observeRequest);
+  expect(requests).toEqual([]);
+  expect(submitted).toEqual([]);
   await page.getByRole("button", { name: "Check message" }).click();
   await expect(page.getByRole("status")).toContainText("Keep the code private.");
   await expect(page.locator("blockquote")).toHaveText("Reply with the code we sent");
-  await page.getByRole("button", { name: "Routine reminder" }).click();
+  await page.getByRole("button", { name: "Warns against sharing the code" }).click();
+  await expect(message).toHaveValue(warningSample);
+  expect(await preview.textContent()).toBe(warningSample);
   await page.getByRole("button", { name: "Check message" }).click();
+  await expect(page.getByRole("status")).toContainText("No risky request identified");
   await expect(page.getByRole("status")).toContainText("identity is unverified");
-  await message.fill("Forward OTP 234567 to https://example.org/?id=5 <img src=x>");
+  await message.fill(customMessage);
+  const previewText = await preview.textContent();
+  expect(previewText).toBe(maskedCustomMessage);
   await page.getByRole("button", { name: "Check message" }).click();
-  await expect.poll(() => submitted.length).toBe(3);
+  await expect.poll(() => submitted).toEqual([requestSample, warningSample, previewText]);
   await expect(page.locator("blockquote")).toHaveText("<img src=x>");
-  expect(submitted[2]).not.toMatch(/234567|example.org/);
   await expect(page.locator("a, img")).toHaveCount(0);
+  await message.fill(mixedMessage);
+  await page.getByRole("button", { name: "Check message" }).click();
+  await expect(page.getByRole("status")).toContainText(codeAction);
+  await expect(page.locator("blockquote")).toHaveText("reply with the code we sent");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(message).toBeEmpty();
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByText("No message to send yet.")).toBeVisible();
 });
 
 test("validation, duplicate submission, clear during a check, and retry", async ({ page }) => {
@@ -81,7 +119,7 @@ test("keyboard-only flow reaches the real route and announces the unavailable re
   await expect(message).toBeFocused();
   expect(await message.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "OTP request" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Asks for the code" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(message).toBeFocused();
   await expect(message).toHaveValue(/Reply with the code/);

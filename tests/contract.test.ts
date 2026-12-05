@@ -26,6 +26,13 @@ describe("message validation and masking", () => {
     const message = "CVV: 123; OTP 123456; a.in; a@b; ".repeat(100).slice(0, 2000);
     expect(maskMessage(message).length).toBeLessThanOrEqual(2000);
   });
+
+  it("masks Unicode decimal digits separated by Unicode spaces", () => {
+    const message = "Your OTP is 𝟣𝟤𝟥\u202f\u202f𝟦𝟧𝟨. Never share your password.";
+    const masked = maskMessage(message);
+    expect(masked).toBe("Your OTP is •••. Never share your password.");
+    expect(maskMessage(masked)).toBe(masked);
+  });
 });
 
 describe("request envelope", () => {

@@ -81,6 +81,18 @@ textarea[aria-invalid="true"] { border-color: #97442f; }
 figure { margin: 1rem 0 0; }
 blockquote { border-left: 3px solid #829a8c; padding-left: .75rem; margin: .35rem 0 0; white-space: pre-wrap; }
 .privacy { color: var(--muted); font-size: .83rem; margin: 1rem 0 0; }
+.preview { margin-top: .4rem; font-size: .9rem; }
+.preview summary { min-height: 44px; padding-block: .65rem; cursor: pointer; color: var(--green); font-weight: 650; }
+.preview-text {
+  margin: 0;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: #f9fbf7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preview-empty { margin: 0; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 38rem) {
   .shell { padding-top: 2rem; }

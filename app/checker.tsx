@@ -5,8 +5,8 @@ import { MAX_MESSAGE, rateLimited, responseSchema, unavailable, validateMessage,
 import { maskMessage } from "../lib/mask";
 
 const samples = [
-  ["OTP request", "Your KYC expires today. Reply with the code we sent to keep your account active."],
-  ["Routine reminder", "Your KYC review is due next month. You can check your status in the banking app you already use."],
+  ["Asks for the code", "Reply with the code we sent to complete your KYC."],
+  ["Warns against sharing the code", "Never reply with the code we sent to complete your KYC."],
 ] as const;
 
 const labels = {
@@ -22,6 +22,7 @@ export function Checker() {
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const active = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const maskedMessage = maskMessage(message);
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -51,7 +52,7 @@ export function Checker() {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: maskMessage(message) }),
+        body: JSON.stringify({ message: maskedMessage }),
         signal: controller.signal,
         cache: "no-store",
       });
@@ -128,9 +129,13 @@ export function Checker() {
       </div>
       <div role="alert">{error && <p className="result error" id="error-message">{error}</p>}</div>
       <p id="privacy" className="privacy">
-        The app masks likely codes, identifying numbers and links before sending the message to its server for analysis by Google Gemini.
-        Masking can miss personal details. Remove names and other sensitive information before checking. The app keeps no message history.
+        Google Gemini receives the masked text. Masking can miss personal details. Remove names and other sensitive or confidential
+        information before checking. On the free tier, Google may use submitted text and responses to improve its services.
       </p>
+      <details className="preview">
+        <summary>Preview what gets sent</summary>
+        {maskedMessage ? <pre className="preview-text" id="masked-preview">{maskedMessage}</pre> : <p className="preview-empty">No message to send yet.</p>}
+      </details>
     </section>
   );
 }
